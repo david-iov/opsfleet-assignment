@@ -1,0 +1,32 @@
+# Prefers Spot (any architecture). For production Spot, add a PodDisruptionBudget
+# and topologySpreadConstraints so a reclaim can't take out every replica at once.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello-spot
+  labels:
+    app: hello-spot
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: hello-spot
+  template:
+    metadata:
+      labels:
+        app: hello-spot
+    spec:
+      nodeSelector:
+        karpenter.sh/capacity-type: spot
+      containers:
+        - name: hello
+          image: public.ecr.aws/nginx/nginx:stable
+          resources:
+            requests:
+              cpu: 250m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          ports:
+            - containerPort: 80

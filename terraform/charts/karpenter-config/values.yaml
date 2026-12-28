@@ -1,0 +1,8 @@
+# Injected by the helm_release in main.tf.
+clusterName: ""
+nodeRole: ""
+subnetIds: []
+securityGroupIds: []
+
+cpuLimit: "100"
+memoryLimit: 400Gi

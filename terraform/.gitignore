@@ -1,0 +1,23 @@
+# Local .terraform directories
+**/.terraform/*
+
+# State files (local backend) — never commit these
+*.tfstate
+*.tfstate.*
+
+# Crash logs
+crash.log
+
+# Variable files that may hold environment-specific or sensitive values.
+# The committed example is terraform.tfvars.example.
+*.tfvars
+!*.tfvars.example
+
+# Override files, used for local-only overrides
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Plan output
+*tfplan*
