@@ -244,6 +244,10 @@ flowchart LR
   drift detection. Promotion Dev → Staging → Prod is a Git change, gated by
   review/approval. Rollout strategies (rolling / blue-green / canary via Argo
   Rollouts) keep releases safe.
+- **Frontend (SPA) delivery:** the React app follows a separate, simpler path —
+  CI runs the Node build (`npm ci && npm run build`), syncs the static assets to
+  **S3**, and invalidates the **CloudFront** cache. No image, container or cluster
+  involvement; the SPA runs in the browser. (The pipeline above is the API path.)
 
 ---
 
