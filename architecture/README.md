@@ -20,8 +20,13 @@ Kubernetes (EKS) and AWS-managed data services.
 
 **Guiding principles:** managed services over self-run where it reduces risk;
 isolation by default (accounts, networks, identities); least privilege;
-everything as code; pay for what you use (Graviton + Spot + autoscaling). AWS is
-chosen to match the team's existing EKS/Karpenter tooling (see `../terraform`).
+everything as code; pay for what you use (Graviton + Spot + autoscaling).
+
+**Why AWS (not GCP)?** AWS is chosen for its mature managed services (EKS,
+Aurora, and fine-grained Organizations/SCP governance) and the Graviton + Spot
+cost lever, plus matching the team's existing EKS/Karpenter tooling (see
+`../terraform`). GKE would be the comparable GCP choice and this design maps
+across cleanly — the reasoning, not the specific service names, is the point.
 
 ---
 
@@ -121,8 +126,9 @@ per-team sandboxes) as the company grows.
 
 ## 3. Network design
 
-Each workload account runs its **own VPC** across **3 availability zones**, with
-a three-tier subnet layout:
+Each workload account runs its **own VPC** across **3 availability zones** (EKS
+requires ≥ 2; 3 gives AZ-failure resilience and quorum for stateful services like
+Aurora), with a three-tier subnet layout:
 
 ```mermaid
 flowchart LR
@@ -184,6 +190,14 @@ flowchart LR
 **Amazon EKS** runs the containerized Flask API. EKS manages the control plane
 (multi-AZ, patched by AWS); we manage workloads and nodes-as-code. This mirrors
 the Terraform POC in `../terraform`.
+
+**Why EKS (and Kubernetes at all)?** Kubernetes gives a portable, declarative
+platform with a rich ecosystem we rely on — Karpenter, the HPA, Argo CD, the AWS
+Load Balancer Controller. EKS offloads the control plane (multi-AZ, patched, HA
+by AWS) while we keep full control of workloads and nodes, and it unlocks the
+Graviton + Spot cost strategy via Karpenter. For a tiny, simple service
+ECS/Fargate would be lower-ops; we choose EKS because the app is expected to grow
+to millions of users and the team already runs EKS.
 
 ### Node groups, scaling, resource allocation
 
