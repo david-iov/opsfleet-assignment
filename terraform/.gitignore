@@ -5,8 +5,8 @@
 *.tfstate
 *.tfstate.*
 
-# Crash logs
-crash.log
+# Logs — apply/destroy output captured locally may contain AWS account IDs
+*.log
 
 # Variable files that may hold environment-specific or sensitive values.
 # The committed example is terraform.tfvars.example.
@@ -21,3 +21,6 @@ override.tf.json
 
 # Plan output
 *tfplan*
+
+# Agent tooling, not part of the deliverable
+.claude/
