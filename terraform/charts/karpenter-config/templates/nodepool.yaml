@@ -9,6 +9,7 @@ spec:
         group: karpenter.k8s.aws
         kind: EC2NodeClass
         name: default
+      # Roll nodes every ~30 days to pick up fresh patched AMIs.
       expireAfter: 720h
       requirements:
         # Both Graviton (arm64) and x86 (amd64); pods pick with a nodeSelector.
@@ -30,7 +31,7 @@ spec:
           values: ["5"]
         - key: karpenter.k8s.aws/instance-cpu
           operator: In
-          values: ["2", "4", "8", "16"]
+          values: ["2", "4", "8", "16", "32"]
   limits:
     cpu: {{ .Values.cpuLimit | quote }}
     memory: {{ .Values.memoryLimit }}

@@ -73,7 +73,6 @@ module "vpc" {
 
   private_subnet_tags = {
     "kubernetes.io/role/internal-elb" = "1"
-    "karpenter.sh/discovery"          = var.cluster_name
   }
 }
 
@@ -113,11 +112,16 @@ module "eks" {
       desired_size = 2
 
       labels = { role = "system" }
-    }
-  }
 
-  node_security_group_tags = {
-    "karpenter.sh/discovery" = var.cluster_name
+      # Taint so only critical pods run here; app workloads go to Karpenter.
+      taints = {
+        critical = {
+          key    = "CriticalAddonsOnly"
+          value  = "true"
+          effect = "NO_SCHEDULE"
+        }
+      }
+    }
   }
 }
 
@@ -165,6 +169,10 @@ resource "helm_release" "karpenter" {
       serviceAccount = {
         name = "karpenter"
       }
+      # Tolerate the system node group's taint.
+      tolerations = [
+        { key = "CriticalAddonsOnly", operator = "Exists" }
+      ]
       controller = {
         resources = {
           requests = { cpu = "500m", memory = "512Mi" }
@@ -178,9 +186,11 @@ resource "helm_release" "karpenter" {
 }
 
 resource "helm_release" "karpenter_config" {
-  name  = "karpenter-config"
-  chart = "${path.module}/charts/karpenter-config"
+  name      = "karpenter-config"
+  namespace = "karpenter"
+  chart     = "${path.module}/charts/karpenter-config"
 
+  # Subnets + node SG are selected by explicit ID, not tag discovery.
   values = [
     yamlencode({
       clusterName      = module.eks.cluster_name
