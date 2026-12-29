@@ -4,7 +4,7 @@ Terraform/OpenTofu that stands up a **first Kubernetes platform on AWS** for a
 growing startup:
 
 - a **dedicated VPC** across 3 availability zones,
-- an **EKS cluster** (Kubernetes **1.37**, the latest EKS release),
+- an **EKS cluster** (Kubernetes **1.37**, the latest EKS release at the time of writing),
 - **Karpenter** autoscaling with a single NodePool that can launch **x86
   (amd64)** *and* **Graviton (arm64)** instances, on **Spot** or **on-demand**.
 
@@ -50,8 +50,10 @@ EKS cluster (v1.37, public API endpoint)
 
 - An **AWS account** and credentials with permission to create VPC/EKS/IAM/EC2
   resources (e.g. `export AWS_PROFILE=...` or `aws configure`).
-- **OpenTofu ≥ 1.10** (or Terraform ≥ 1.10) — this repo was built and validated
-  with OpenTofu.
+- **OpenTofu ≥ 1.10** — built, locked and validated with OpenTofu. The HCL is
+  Terraform-compatible, but the committed `.terraform.lock.hcl` is pinned to the
+  OpenTofu registry; run `terraform init -upgrade` to regenerate it if you use
+  Terraform.
 - **AWS CLI v2**, **kubectl**, and **Helm 3** on your PATH. The Helm provider
   shells out to `aws eks get-token`, so the AWS CLI must be installed even
   though Terraform drives Helm for you.
@@ -160,45 +162,32 @@ tofu destroy
 
 ## Design decisions & trade-offs
 
-**Why Karpenter over the Cluster Autoscaler?** Karpenter talks directly to the
-EC2 fleet API instead of resizing fixed Auto Scaling Groups. It picks the
-cheapest instance type/size that fits the *actual* pending pods, launches it in
-seconds, mixes architectures and capacity types in one pool, and consolidates
-workloads back onto fewer nodes when demand drops. The Cluster Autoscaler needs
-a pre-defined ASG per instance shape and only scales those groups up/down.
-
-**Why Graviton + Spot?** Graviton (arm64) gives roughly 20–40% better
-price/performance than equivalent x86 for most stateless workloads; Spot gives
-up to ~90% off on-demand. Allowing both architectures and `spot` first (with
-`on-demand` as fallback) is the cheapest safe default. Stateful or
-interruption-sensitive workloads can pin `on-demand` with a selector.
-
-**Why one NodePool allowing both arches?** It keeps the demo and the mental
-model simple: one pool, developers choose per-workload with a selector. In
-production you might split into multiple NodePools (e.g. a Spot pool and an
-on-demand pool with weights, or per-team pools with separate limits).
-
-**Why a single NAT gateway?** Cost — one NAT instead of three. The trade-off is
-that NAT egress depends on one AZ. For production set `single_nat_gateway =
-false` to get one per AZ.
-
-**Why EKS Pod Identity (not IRSA)?** Pod Identity is the current AWS-recommended
-way to give pods IAM permissions. It needs no IAM OIDC provider or per-role
-trust-policy wiring — just an association managed by the Karpenter submodule.
-IRSA remains the fallback where Pod Identity is unavailable.
-
-**Why a local Helm chart for the NodePool/EC2NodeClass?** It keeps those
-manifests as first-class, templated Kubernetes objects (easy to read, lint and
-diff) and lets Terraform inject the subnet IDs, security-group ID and node IAM
-role from module outputs. The alternative — the `kubernetes_manifest` resource —
-requires the cluster API to be reachable at *plan* time, which fails on the
-first apply.
-
-**Why a managed system node group?** Karpenter is itself a pod and can't
-schedule the nodes it runs on, so a small always-on group bootstraps it plus the
-core add-ons (CoreDNS, kube-proxy, CNI). It runs on arm64 because those images
-are all multi-arch — even the bootstrap gets Graviton economics; switch
-`system_node_instance_types`/`ami_type` for x86.
+- **Karpenter over Cluster Autoscaler** — talks to the EC2 Fleet API directly
+  instead of resizing fixed ASGs, so it picks the cheapest instance that fits
+  pending pods, launches in seconds, mixes arch + capacity types in one pool, and
+  consolidates when demand drops.
+- **Graviton + Spot** — arm64 is ~20–40% better price/performance; Spot up to
+  ~90% off. Spot-first with on-demand fallback is the cheapest safe default; pin
+  `on-demand` with a selector for interruption-sensitive work.
+- **One NodePool for both arches** — keeps the model simple (developers choose
+  per-workload). Production might split into weighted Spot/on-demand or per-team
+  pools.
+- **Single NAT gateway** — cost (one, not three). Trade-off: egress depends on one
+  AZ; set `single_nat_gateway = false` for one-per-AZ in production.
+- **EKS Pod Identity, not IRSA** — AWS's current recommendation; no OIDC provider
+  or per-role trust wiring, just an association from the Karpenter submodule.
+- **Local Helm chart for the NodePool/EC2NodeClass** — keeps them as first-class
+  templated manifests and lets Terraform inject subnet/SG/role IDs. Avoids
+  `kubernetes_manifest`, which needs the API reachable at *plan* time (fails on
+  first apply).
+- **Tainted system node group** — a small always-on group bootstraps Karpenter +
+  core add-ons (Karpenter can't schedule its own nodes). Tainted
+  `CriticalAddonsOnly` (CoreDNS + Karpenter tolerate it) so all app pods land on
+  Karpenter nodes — making the demo deterministic. On arm64 for Graviton
+  economics; switch `ami_type`/`system_node_instance_types` for x86.
+- **`al2023@latest` AMI** — newest AL2023 at launch (good for patching, but it
+  floats); production would pin an AMI and roll it via CI. The 30-day
+  `expireAfter` partly bounds drift.
 
 ---
 

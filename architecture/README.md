@@ -173,8 +173,9 @@ flowchart LR
   CloudWatch Logs so pulling images, reading secrets and shipping logs stays on
   the AWS network — this also cuts NAT data-processing cost.
 - **VPC Flow Logs** to the Log Archive account for forensics.
-- **Private API endpoint** for EKS in production (public endpoint locked to CI
-  and admin CIDRs, or fully private behind a bastion/VPN).
+- **Private API endpoint** for EKS in production — public endpoint access is
+  disabled; Shared Services (CI/CD, Argo CD) and admins reach the cluster over
+  Transit Gateway / VPN, never the public internet.
 - **TLS everywhere:** ACM certificates terminate at CloudFront and the ALB;
   in-cluster traffic can use a service mesh/mTLS as the system matures.
 - Cross-account/shared connectivity (e.g. Shared Services → workloads) via
@@ -243,7 +244,10 @@ flowchart LR
   cluster to Git. This gives an auditable, revertible deployment history and
   drift detection. Promotion Dev → Staging → Prod is a Git change, gated by
   review/approval. Rollout strategies (rolling / blue-green / canary via Argo
-  Rollouts) keep releases safe.
+  Rollouts) keep releases safe. Since Argo CD lives in Shared Services and the
+  prod EKS API is private, it reaches each cluster via cross-account networking
+  (Transit Gateway) plus an **EKS access entry** granting Argo CD's IAM role
+  cluster permissions.
 - **Frontend (SPA) delivery:** the React app follows a separate, simpler path —
   CI runs the Node build (`npm ci && npm run build`), syncs the static assets to
   **S3**, and invalidates the **CloudFront** cache. No image, container or cluster
@@ -301,15 +305,16 @@ flowchart LR
 - **Backups:** automated daily snapshots + continuous WAL to S3 →
   **point-in-time recovery (PITR)** to any second in the retention window (e.g.
   7–35 days). Backups are encrypted with **KMS**.
-- **Disaster recovery:** **cross-region snapshot copies** (and, as scale grows,
-  an **Aurora Global Database** cross-region replica for near-real-time DR with
-  a sub-minute RPO and fast cross-region promotion). Target **RPO**: minutes;
-  **RTO**: well under an hour, trending to minutes with Global Database.
+- **Disaster recovery:** **cross-region snapshot copies** give a recovery point
+  measured in **hours** (snapshots are periodic) — fine early on. As scale grows,
+  an **Aurora Global Database** cross-region replica brings **near-real-time DR
+  (sub-minute RPO)** with fast promotion. So: snapshot phase → RPO ~hours, RTO
+  < 1h; Global Database phase → RPO sub-minute, RTO minutes.
 - **Security of data:** encryption **at rest** (KMS) and **in transit** (TLS).
   Credentials live in **Secrets Manager** with automatic rotation; the app reads
   them at runtime via Pod Identity/IRSA — no passwords in images or env files.
   **RDS Proxy** pools connections (so a scaled-out fleet of pods doesn't exhaust
-  Postgres connections) and enforces IAM auth.
+  Postgres connections) and supports IAM auth.
 
 ---
 
@@ -346,7 +351,7 @@ flowchart LR
 | Stage | What changes |
 | --- | --- |
 | **Hundreds/day** | Single region. CloudFront caches the SPA. Small EKS fleet (Graviton + Spot). Aurora writer + 1 reader. |
-| **Growth** | HPA + Karpenter absorb load automatically. Add Aurora **read replicas**; route reads to the reader endpoint. **ElastiCache (Redis)** for sessions/hot reads. Tune CloudFront caching. |
+| **Growth** | HPA + Karpenter absorb load automatically. Add Aurora **read replicas**; route reads to the reader endpoint. **ElastiCache (Redis)** for hot reads / rate-limit counters (the API stays stateless — JWT, not server sessions). Tune CloudFront caching. |
 | **High scale** | More NodePools and higher limits; **RDS Proxy** protects connection counts; consider sharding/partitioning hot tables; async work to **SQS + workers**. |
 | **Millions / global** | **Aurora Global Database** for cross-region read-locality and DR; multi-region active-passive (or active-active for the stateless tier) fronted by CloudFront + Route 53 latency routing. |
 
