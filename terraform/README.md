@@ -19,7 +19,7 @@ removes it again when it is no longer needed.
 ```
 VPC (10.0.0.0/16, 3 AZs)
 ├── public subnets   → NAT gateway, public load balancers
-├── private subnets  → nodes & pods            (tagged karpenter.sh/discovery)
+├── private subnets  → nodes & pods
 └── intra subnets    → EKS control-plane ENIs  (no internet route)
 
 EKS cluster (v1.37, public API endpoint)
@@ -209,7 +209,7 @@ terraform {
 ```
 
 S3 gives durable, encrypted, shared state; `use_lockfile = true` (Terraform ≥
-1.10 / OpenTofu ≥ 1.8) provides state locking natively, replacing the old
+1.10 / OpenTofu ≥ 1.10) provides state locking natively, replacing the old
 DynamoDB lock table. The bucket must exist before `init` (a one-time bootstrap).
 
 ---

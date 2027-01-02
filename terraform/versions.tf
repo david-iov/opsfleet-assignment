@@ -21,6 +21,6 @@ terraform {
   #   bucket       = "<your-tfstate-bucket>"
   #   key          = "opsfleet/eks-karpenter/terraform.tfstate"
   #   encrypt      = true
-  #   use_lockfile = true # native S3 state locking (Terraform >= 1.10 / OpenTofu >= 1.8)
+  #   use_lockfile = true # native S3 state locking (Terraform >= 1.10 / OpenTofu >= 1.10)
   # }
 }
